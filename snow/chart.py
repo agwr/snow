@@ -9,14 +9,18 @@ from typing import Any, Final
 import numpy as np
 import polars as pl
 from adjustText import adjust_text
-from matplotlib import font_manager, rc_context
+from matplotlib import rc_context
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 from matplotlib.collections import PathCollection
+from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
+from matplotlib.image import AxesImage
 from matplotlib.lines import STEP_LOOKUP_MAP
+from matplotlib.patches import FancyBboxPatch
+from matplotlib.transforms import ScaledTranslation
 
-from snow._theme import MATPLOTLIB_SETTINGS, Color, Font, LineWidth
+from snow._theme import MATPLOTLIB_SETTINGS, Color, Font, LineWidth, Surface
 
 POINT_LABEL: Final = "snow.point_label"
 
@@ -69,7 +73,8 @@ class ColorBy:
         One group of rows per category of `column`, in order of first appearance, with its color and label.
         """
 
-        palette = cycle(Color)
+        used = set((self.colors or {}).values())
+        palette = cycle([color for color in Color if color not in used] or list(Color))
         for (category,), group in data.group_by(self.column, maintain_order=True):
             assigned = (self.colors or {}).get(category) or next(palette)
             yield group, {"color": assigned.value, "label": str(category)}
@@ -135,18 +140,37 @@ def _place_point_labels(ax: Axes) -> None:
     obstacles = np.vstack([np.empty((0, 2)), *points, *traced_lines])
     obstacles = ax.transData.inverted().transform(obstacles[np.isfinite(obstacles).all(axis=1)])
 
-    adjust_text(
+    _, arrows = adjust_text(
         labels,
         x=obstacles[:, 0],
         y=obstacles[:, 1],
         ax=ax,
-        expand=(1.2, 1.5),
-        force_text=(0.5, 0.8),
-        force_pull=(0.005, 0.005),
+        expand=(1.08, 1.25),
+        force_text=(0.15, 0.25),
+        force_static=(0.15, 0.25),
+        force_pull=(0.04, 0.04),
+        force_explode=(0.05, 0.15),
+        pull_threshold=6,
+        ensure_inside_axes=True,
         iter_lim=300,
-        min_arrow_len=15,
-        arrowprops={"arrowstyle": "-", "color": Font.COLOR.value, "linewidth": LineWidth.LEADER_LINE.value},
+        min_arrow_len=0,
+        arrowprops={
+            "arrowstyle": "-",
+            "color": Surface.ERROR_BAR.value,
+            "linewidth": LineWidth.LEADER_LINE.value,
+            "shrinkA": 2,
+            "shrinkB": 4,
+        },
     )
+
+    points_per_pixel = 72 / ax.figure.dpi
+    for label, arrow in zip(labels, arrows):
+        _, target = arrow._posA_posB
+        px, py = ax.transData.transform(target)
+        bbox = label.get_window_extent()
+        gap_pt = np.hypot(max(bbox.x0 - px, 0.0, px - bbox.x1), max(bbox.y0 - py, 0.0, py - bbox.y1)) * points_per_pixel
+        if gap_pt < 10:
+            arrow.remove()
 
 
 def render(chart: Chart) -> Figure:
@@ -154,16 +178,19 @@ def render(chart: Chart) -> Figure:
     Create a new matplotlib figure, call each layer's `draw_on` in order, and place all text by the layout.
     """
 
-    installed_fonts = {font.name for font in font_manager.fontManager.ttflist}
-    if Font.FAMILY.value not in installed_fonts:
-        font_directories = [*font_manager.X11FontDirectories, *font_manager.OSXFontDirectories]
-        for font_path in font_manager.findSystemFonts(font_directories):
-            if Path(font_path).name.startswith(f"{Font.FAMILY.value}-"):
-                font_manager.fontManager.addfont(font_path)
-
     with rc_context(MATPLOTLIB_SETTINGS):
-        width = 10 if chart.layout is Layout.HEATMAP else 13
-        figure = Figure(figsize=(width, 4 + 4 * len(chart.panels)), layout="constrained")
+        width = 8.4 if chart.layout is Layout.HEATMAP else 9.0
+        panel_height = 6.2 if chart.layout is Layout.HEATMAP else 4.0
+        figure = Figure(figsize=(width, 1.4 + panel_height * len(chart.panels)), layout="constrained")
+
+        backdrop = figure.add_axes((0, 0, 1, 1), zorder=-100, in_layout=False)
+        backdrop.set_axis_off()
+        backdrop_image = AxesImage(backdrop, extent=(0, 1, 0, 1), interpolation="bicubic", zorder=-100)
+        backdrop_image.set_data(
+            np.linspace(to_rgb(Surface.CHROME_TOP.value), to_rgb(Surface.CHROME_BOTTOM.value), 256)[:, None, :]
+        )
+        backdrop.add_image(backdrop_image)
+
         axes = figure.subplots(len(chart.panels), sharex=True, squeeze=False)[:, 0]
         top, bottom = axes[0], axes[-1]
 
@@ -175,9 +202,10 @@ def render(chart: Chart) -> Figure:
         for ax, panel in zip(axes, chart.panels):
             match chart.layout:
                 case Layout.CATEGORICAL:
-                    ax.grid(False, axis="x")
+                    ax.tick_params(length=0)
                 case Layout.HEATMAP:
                     ax.grid(False)
+                    ax.tick_params(length=0)
 
             ax.set_yscale(panel.y_axis.scale.value)
             if panel.y_axis.limits is not None:
@@ -193,7 +221,13 @@ def render(chart: Chart) -> Figure:
         bottom.set_xlabel(chart.x_axis.label)
 
         if legend_entries:
-            top.legend(legend_entries.values(), legend_entries.keys(), loc=chart.legend_corner.value)
+            legend = top.legend(legend_entries.values(), legend_entries.keys(), loc=chart.legend_corner.value)
+            frame = legend.get_frame()
+            frame.set_boxstyle("round,pad=0.35,rounding_size=0.14")
+            frame.set_linewidth(LineWidth.BORDER.value)
+            for handle in legend.legend_handles:
+                if handle is not None:
+                    handle.set_alpha(1.0)
 
         if chart.caption is not None:
             bottom.annotate(
@@ -205,11 +239,61 @@ def render(chart: Chart) -> Figure:
                 ha="left",
                 va="top",
                 fontsize=Font.CAPTION_SIZE.value,
+                color=Font.CAPTION_COLOR.value,
             )
 
         figure.draw_without_rendering()
         for ax in axes:
             _place_point_labels(ax)
+        figure.draw_without_rendering()
+
+        fig_w, fig_h = figure.get_size_inches()
+        panel_gradient = np.linspace(to_rgb(Surface.PANEL_TOP.value), to_rgb(Surface.PANEL_BOTTOM.value), 256)[
+            :, None, :
+        ]
+
+        for ax in axes:
+            pos = ax.get_position()
+            width_in, height_in = pos.width * fig_w, pos.height * fig_h
+            frame_kwargs = {
+                "boxstyle": f"round,pad=0,rounding_size={Surface.CORNER_RADIUS_INCHES.value / width_in}",
+                "mutation_aspect": width_in / height_in,
+                "facecolor": "none",
+                "linewidth": LineWidth.BORDER.value,
+                "clip_on": False,
+            }
+
+            ax.patch.set_visible(False)
+            border = FancyBboxPatch(
+                (0, 0), 1, 1, transform=ax.transAxes, edgecolor=Surface.BORDER.value, zorder=4, **frame_kwargs
+            )
+            bevel = FancyBboxPatch(
+                (0, 0),
+                1,
+                1,
+                transform=ax.transAxes + ScaledTranslation(0, -0.8 / 72, figure.dpi_scale_trans),
+                edgecolor=Surface.PANEL_TOP.value,
+                alpha=0.85,
+                zorder=3.9,
+                **frame_kwargs,
+            )
+            ax.add_patch(border)
+            ax.add_patch(bevel)
+
+            if chart.layout is Layout.HEATMAP:
+                for image in ax.images:
+                    image.set_clip_path(border)
+            else:
+                panel_fill = AxesImage(
+                    backdrop, extent=(pos.x0, pos.x1, pos.y0, pos.y1), interpolation="bicubic", zorder=-50
+                )
+                panel_fill.set_data(panel_gradient)
+                panel_fill.set_clip_path(border)
+                backdrop.add_image(panel_fill)
+
+                for line in ax.yaxis.get_gridlines():
+                    line.set_clip_path(border)
+
         figure.draw_without_rendering()
 
     return figure

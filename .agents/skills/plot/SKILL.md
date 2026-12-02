@@ -159,7 +159,7 @@ Each overlay returns a layer that draws over the data.
 
 `trendline` draws the least-squares line with a confidence band. It can add a prediction band.
 
-`frontier` draws a dashed staircase through the Pareto frontier.
+`frontier` draws a staircase through the Pareto frontier.
 
 `horizontal_line` and `vertical_line` draw a thin guide line across the panel.
 
@@ -195,4 +195,4 @@ path = snow.save(chart, "chart.pdf")
   points = snow.scatter(scores, x="release_date", y="score", point_labels="record")
   ```
 - The default objectives of `frontier` trace the running best score on a date axis.
-- Set the layout for each heatmap and each boxplot. The default layout silently draws grid lines through cells and categories.
+- Set the layout for each heatmap and each boxplot. The default layout draws grid lines through heatmap cells and tick marks on categories.

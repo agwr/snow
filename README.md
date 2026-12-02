@@ -17,19 +17,18 @@ snow.save(chart, "heatmap_plot.png")
 
 ![Attention logits heatmap](examples/heatmap_plot.png)
 
-A scatter plot with a trendline, from [`examples/line_scatter_plot.py`](examples/line_scatter_plot.py):
+A histogram, from [`examples/histogram_plot.py`](examples/histogram_plot.py):
 
 ```python
-points = snow.scatter(scores, x="release_date", y="score", point_labels="model_name", color=snow.ColorBy("lab"))
-fit = snow.trendline(scores, x="release_date", y="score")
+counts = snow.histogram(scores, x="score", bins=30, color=snow.ColorBy("group"))
 
-panel = snow.Panel(layers=(points, fit), y_axis=snow.Axis(label="PostTrainBench Score (%)"))
-chart = snow.Chart(panels=(panel,), title="PostTrainBench Scores Over Time", x_axis=snow.Axis(label="Release Date"))
+panel = snow.Panel(layers=(counts,), y_axis=snow.Axis(label="Count"))
+chart = snow.Chart(panels=(panel,), title="Score Distribution Comparison", x_axis=snow.Axis(label="Score"))
 
-snow.save(chart, "line_scatter_plot.png")
+snow.save(chart, "histogram_plot.png")
 ```
 
-![PostTrainBench scores over time](examples/line_scatter_plot.png)
+![Score distribution comparison](examples/histogram_plot.png)
 
 A scatter plot with a frontier, from [`examples/frontier_scatter_plot.py`](examples/frontier_scatter_plot.py):
 
