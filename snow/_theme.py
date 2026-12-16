@@ -38,7 +38,7 @@ class Surface(Enum):
 
 
 class Font(Enum):
-    FAMILY = "Helvetica Neue"
+    FAMILY = "Palatino"
     COLOR = "#1E2229"
     LABEL_COLOR = "#3A414C"
     TICK_COLOR = "#5A6270"
