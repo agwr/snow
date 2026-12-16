@@ -196,3 +196,10 @@ path = snow.save(chart, "chart.pdf")
   ```
 - The default objectives of `frontier` trace the running best score on a date axis.
 - Set the layout for each heatmap and each boxplot. The default layout draws grid lines through heatmap cells and tick marks on categories.
+
+## Style
+
+Follow the user's instructions first. Otherwise, apply these defaults:
+
+- Keep chart titles and axis labels short and clear.
+- Prefer to leave `caption` off by default. Add one when extra context helps interpret the data.
