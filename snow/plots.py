@@ -81,8 +81,10 @@ def line(
     """
 
     def draw_on(ax: Axes) -> None:
+        defaults = {"linewidth": LineWidth.LINE.value}
+
         for group, style in color.groups(data):
-            ax.plot(group[x], group[y], linewidth=LineWidth.LINE.value, **style, **matplotlib_kwargs)
+            ax.plot(group[x], group[y], **(defaults | style | matplotlib_kwargs))
 
             if y_low is not None and y_high is not None:
                 ax.fill_between(

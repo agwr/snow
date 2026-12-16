@@ -4,6 +4,7 @@ from datetime import date
 from enum import Enum, auto
 from itertools import cycle, pairwise
 from pathlib import Path
+from textwrap import fill
 from typing import Any, Final
 
 import numpy as np
@@ -229,23 +230,43 @@ def render(chart: Chart) -> Figure:
                 if handle is not None:
                     handle.set_alpha(1.0)
 
-        if chart.caption is not None:
-            bottom.annotate(
+        caption = (
+            figure.supxlabel(
                 chart.caption,
-                xy=(0, 0),
-                xycoords=("axes fraction", bottom.xaxis.label),
-                xytext=(0, -8),
-                textcoords="offset points",
+                x=0,
                 ha="left",
-                va="top",
                 fontsize=Font.CAPTION_SIZE.value,
                 color=Font.CAPTION_COLOR.value,
             )
+            if chart.caption is not None
+            else None
+        )
+
+        figure.draw_without_rendering()
+        panel_width = bottom.get_window_extent().width
+        label_bounds = [
+            (top.title, panel_width),
+            (bottom.xaxis.label, panel_width),
+            *((ax.yaxis.label, 0.95 * ax.get_window_extent().height) for ax in axes),
+        ]
+        if caption is not None:
+            label_bounds.append((caption, panel_width))
+
+        for text, max_extent in label_bounds:
+            content = text.get_text()
+            bbox = text.get_window_extent()
+            extent = bbox.width if text.get_rotation() % 180 == 0 else bbox.height
+            if content and extent > max_extent:
+                longest = max(len(line) for line in content.split("\n"))
+                limit = max(1, int(longest * max_extent / extent))
+                text.set_text("\n".join(fill(line, width=limit) for line in content.split("\n")))
 
         figure.draw_without_rendering()
         for ax in axes:
             _place_point_labels(ax)
         figure.draw_without_rendering()
+        if caption is not None:
+            caption.set_x(bottom.get_position().x0)
 
         fig_w, fig_h = figure.get_size_inches()
         panel_gradient = np.linspace(to_rgb(Surface.PANEL_TOP.value), to_rgb(Surface.PANEL_BOTTOM.value), 256)[
