@@ -9,7 +9,6 @@ from typing import Any, Final
 
 import numpy as np
 import polars as pl
-from adjustText import adjust_text
 from matplotlib import rc_context
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
@@ -118,10 +117,12 @@ class Chart:
     legend_corner: LegendCorner = LegendCorner.UPPER_LEFT
 
 
-def _place_point_labels(ax: Axes) -> None:
+def _place_point_labels(ax: Axes) -> bool:
     labels = [text for text in ax.texts if text.get_gid() == POINT_LABEL]
     if not labels:
-        return
+        return False
+
+    from adjustText import adjust_text
 
     points = [
         collection.get_offset_transform().transform(collection.get_offsets())
@@ -173,6 +174,8 @@ def _place_point_labels(ax: Axes) -> None:
         if gap_pt < 10:
             arrow.remove()
 
+    return True
+
 
 def render(chart: Chart) -> Figure:
     """
@@ -186,7 +189,7 @@ def render(chart: Chart) -> Figure:
 
         backdrop = figure.add_axes((0, 0, 1, 1), zorder=-100, in_layout=False)
         backdrop.set_axis_off()
-        backdrop_image = AxesImage(backdrop, extent=(0, 1, 0, 1), interpolation="bicubic", zorder=-100)
+        backdrop_image = AxesImage(backdrop, extent=(0, 1, 0, 1), interpolation="bilinear", zorder=-100)
         backdrop_image.set_data(
             np.linspace(to_rgb(Surface.CHROME_TOP.value), to_rgb(Surface.CHROME_BOTTOM.value), 256)[:, None, :]
         )
@@ -252,6 +255,7 @@ def render(chart: Chart) -> Figure:
         if caption is not None:
             label_bounds.append((caption, panel_width))
 
+        wrapped = False
         for text, max_extent in label_bounds:
             content = text.get_text()
             bbox = text.get_window_extent()
@@ -260,11 +264,18 @@ def render(chart: Chart) -> Figure:
                 longest = max(len(line) for line in content.split("\n"))
                 limit = max(1, int(longest * max_extent / extent))
                 text.set_text("\n".join(fill(line, width=limit) for line in content.split("\n")))
+                wrapped = True
 
-        figure.draw_without_rendering()
+        if wrapped:
+            figure.draw_without_rendering()
+
+        placed_labels = False
         for ax in axes:
-            _place_point_labels(ax)
-        figure.draw_without_rendering()
+            if _place_point_labels(ax):
+                placed_labels = True
+        if placed_labels:
+            figure.draw_without_rendering()
+
         if caption is not None:
             caption.set_x(bottom.get_position().x0)
 
@@ -306,7 +317,7 @@ def render(chart: Chart) -> Figure:
                     image.set_clip_path(border)
             else:
                 panel_fill = AxesImage(
-                    backdrop, extent=(pos.x0, pos.x1, pos.y0, pos.y1), interpolation="bicubic", zorder=-50
+                    backdrop, extent=(pos.x0, pos.x1, pos.y0, pos.y1), interpolation="bilinear", zorder=-50
                 )
                 panel_fill.set_data(panel_gradient)
                 panel_fill.set_clip_path(border)
@@ -314,8 +325,6 @@ def render(chart: Chart) -> Figure:
 
                 for line in ax.yaxis.get_gridlines():
                     line.set_clip_path(border)
-
-        figure.draw_without_rendering()
 
     return figure
 

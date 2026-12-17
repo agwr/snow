@@ -129,7 +129,7 @@ def histogram(
             overlay = AxesImage(
                 ax,
                 extent=(bbox.x0, bbox.x1, bbox.y0, bbox.y1),
-                interpolation="bicubic",
+                interpolation="bilinear",
                 zorder=non_empty[0].get_zorder() + 0.05,
                 in_layout=False,
             )
@@ -168,7 +168,7 @@ def boxplot(data: pl.DataFrame, *, x: str, y: str, color: Color = Color.BLUE, **
             box_fill = AxesImage(
                 ax,
                 extent=(bbox.x0, bbox.x1, bbox.y0, bbox.y1),
-                interpolation="bicubic",
+                interpolation="bilinear",
                 zorder=box.get_zorder() - 0.1,
                 in_layout=False,
             )

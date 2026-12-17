@@ -8,7 +8,6 @@ from matplotlib.colors import to_rgb
 from matplotlib.image import AxesImage
 from matplotlib.lines import STEP_LOOKUP_MAP
 from matplotlib.path import Path as MplPath
-from scipy.stats import t
 
 from snow._theme import Alpha, Color, LineWidth
 from snow.chart import ChartLayer, Objective
@@ -56,23 +55,26 @@ def trendline(
             **matplotlib_kwargs,
         )
 
-        n = len(xs)
-        residual_std = np.sqrt(np.sum((ys - intercept - slope * xs) ** 2) / (n - 2))
-        leverage = 1 / n + (grid - xs.mean()) ** 2 / np.sum((xs - xs.mean()) ** 2)
+        if ci is not None or pi is not None:
+            from scipy.stats import t
 
-        for level, noise in ((ci, 0), (pi, 1)):
-            if level is not None:
-                half_width = t.ppf((1 + level) / 2, n - 2) * residual_std * np.sqrt(noise + leverage)
-                band_alpha = Alpha.BAND.value if noise == 0 else Alpha.BAND.value * 0.55
-                ax.fill_between(
-                    grid,
-                    fitted - half_width,
-                    fitted + half_width,
-                    color=color.value,
-                    alpha=band_alpha,
-                    linewidth=0,
-                    zorder=0.8 - 0.05 * noise,
-                )
+            n = len(xs)
+            residual_std = np.sqrt(np.sum((ys - intercept - slope * xs) ** 2) / (n - 2))
+            leverage = 1 / n + (grid - xs.mean()) ** 2 / np.sum((xs - xs.mean()) ** 2)
+
+            for level, noise in ((ci, 0), (pi, 1)):
+                if level is not None:
+                    half_width = t.ppf((1 + level) / 2, n - 2) * residual_std * np.sqrt(noise + leverage)
+                    band_alpha = Alpha.BAND.value if noise == 0 else Alpha.BAND.value * 0.55
+                    ax.fill_between(
+                        grid,
+                        fitted - half_width,
+                        fitted + half_width,
+                        color=color.value,
+                        alpha=band_alpha,
+                        linewidth=0,
+                        zorder=0.8 - 0.05 * noise,
+                    )
 
         if has_data:
             ax.set_xlim(x_low, x_high)
@@ -143,7 +145,7 @@ def frontier(
             gradient[:, 0, 3] = 0.13 * (ramp[::-1] if y_objective is Objective.MINIMIZE else ramp)
 
             extent = (min(step_x[0], step_x[-1]), max(step_x[0], step_x[-1]), min(base_y, peak_y), max(base_y, peak_y))
-            wash = AxesImage(ax, extent=extent, interpolation="bicubic", zorder=0.6, in_layout=False)
+            wash = AxesImage(ax, extent=extent, interpolation="bilinear", zorder=0.6, in_layout=False)
             wash.set_data(gradient)
             wash.set_clip_path(MplPath(polygon), ax.transData)
             ax.add_image(wash)
