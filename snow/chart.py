@@ -18,7 +18,6 @@ from matplotlib.figure import Figure
 from matplotlib.image import AxesImage
 from matplotlib.lines import STEP_LOOKUP_MAP
 from matplotlib.patches import FancyBboxPatch
-from matplotlib.transforms import ScaledTranslation
 
 from snow._theme import MATPLOTLIB_SETTINGS, Color, Font, LineWidth, Surface
 
@@ -287,30 +286,22 @@ def render(chart: Chart) -> Figure:
         for ax in axes:
             pos = ax.get_position()
             width_in, height_in = pos.width * fig_w, pos.height * fig_h
-            frame_kwargs = {
-                "boxstyle": f"round,pad=0,rounding_size={Surface.CORNER_RADIUS_INCHES.value / width_in}",
-                "mutation_aspect": width_in / height_in,
-                "facecolor": "none",
-                "linewidth": LineWidth.BORDER.value,
-                "clip_on": False,
-            }
 
             ax.patch.set_visible(False)
             border = FancyBboxPatch(
-                (0, 0), 1, 1, transform=ax.transAxes, edgecolor=Surface.BORDER.value, zorder=4, **frame_kwargs
-            )
-            bevel = FancyBboxPatch(
                 (0, 0),
                 1,
                 1,
-                transform=ax.transAxes + ScaledTranslation(0, -0.8 / 72, figure.dpi_scale_trans),
-                edgecolor=Surface.PANEL_TOP.value,
-                alpha=0.85,
-                zorder=3.9,
-                **frame_kwargs,
+                boxstyle=f"round,pad=0,rounding_size={Surface.CORNER_RADIUS_INCHES.value / width_in}",
+                mutation_aspect=width_in / height_in,
+                transform=ax.transAxes,
+                facecolor="none",
+                edgecolor=Surface.BORDER.value,
+                linewidth=LineWidth.BORDER.value,
+                clip_on=False,
+                zorder=4,
             )
             ax.add_patch(border)
-            ax.add_patch(bevel)
 
             if chart.layout is Layout.HEATMAP:
                 for image in ax.images:
