@@ -9,16 +9,16 @@ from matplotlib.colors import LinearSegmentedColormap
 
 
 class Color(Enum):
-    BLUE = "#2574E8"
-    ORANGE = "#DF8438"
-    GREEN = "#279B82"
-    RED = "#D64550"
-    PURPLE = "#6E63C4"
-    BROWN = "#7D7470"
-    PINK = "#C75B90"
-    GRAY = "#566373"
-    YELLOW = "#C4A53B"
-    CYAN = "#2AA6C8"
+    BLUE = "#3468A8"
+    ORANGE = "#C58A52"
+    GREEN = "#5F9468"
+    RED = "#AE4F57"
+    PURPLE = "#7565A3"
+    BROWN = "#8A6F5C"
+    PINK = "#B26E8C"
+    GRAY = "#6A7686"
+    YELLOW = "#B89A45"
+    CYAN = "#4E9AAD"
 
     def groups(self, data: pl.DataFrame) -> Iterator[tuple[pl.DataFrame, dict[str, Any]]]:
         yield data, {"color": self.value}
