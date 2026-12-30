@@ -24,6 +24,7 @@ def scatter(
 ) -> ChartLayer:
     """
     One point per row, with optional text labels and error bars.
+    Labels stack in one column on the right side of the panel, each joined to its point by a line.
     """
 
     def draw_on(ax: Axes) -> None:
@@ -59,7 +60,9 @@ def scatter(
                         str(label),
                         fontsize=Font.POINT_LABEL_SIZE.value,
                         color=Font.LABEL_COLOR.value,
+                        va="center_baseline",
                         zorder=5,
+                        in_layout=False,
                         gid=POINT_LABEL,
                     )
 

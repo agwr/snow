@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum, auto
-from itertools import cycle, pairwise
+from itertools import cycle
 from pathlib import Path
 from textwrap import fill
 from typing import Any, Final
@@ -12,14 +12,14 @@ import polars as pl
 from matplotlib import rc_context
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
-from matplotlib.collections import PathCollection
 from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 from matplotlib.image import AxesImage
-from matplotlib.lines import STEP_LOOKUP_MAP
 from matplotlib.patches import FancyBboxPatch
+from matplotlib.ticker import FixedFormatter, FixedLocator
+from matplotlib.transforms import Bbox, TransformedBbox
 
-from snow._theme import MATPLOTLIB_SETTINGS, Color, Font, LineWidth, Surface
+from snow._theme import MATPLOTLIB_SETTINGS, Alpha, Color, Font, LineWidth, Surface
 
 POINT_LABEL: Final = "snow.point_label"
 
@@ -116,62 +116,76 @@ class Chart:
     legend_corner: LegendCorner = LegendCorner.UPPER_LEFT
 
 
-def _place_point_labels(ax: Axes) -> bool:
-    labels = [text for text in ax.texts if text.get_gid() == POINT_LABEL]
-    if not labels:
+def _place_point_labels(axes: np.ndarray) -> bool:
+    columns = {}
+    for label in [text for ax in axes for text in ax.texts if text.get_gid() == POINT_LABEL]:
+        if label.axes.viewLim.contains(*label.get_position()):
+            columns.setdefault(label.axes, []).append(label)
+        else:
+            label.remove()
+    if not columns:
         return False
 
-    from adjustText import adjust_text
+    from scipy.optimize import isotonic_regression
 
-    points = [
-        collection.get_offset_transform().transform(collection.get_offsets())
-        for collection in ax.collections
-        if isinstance(collection, PathCollection)
-    ]
-    lines = [
-        line.get_transform().transform(np.column_stack(STEP_LOOKUP_MAP[line.get_drawstyle()](*line.get_data(False))))
-        for line in ax.lines
-        if line.get_linestyle() != "None"
-    ]
-    traced_lines = [
-        np.linspace(start, end, max(1, int(np.hypot(*(end - start)) / 8)), endpoint=False)
-        for line in lines
-        for start, end in pairwise(line[np.isfinite(line).all(axis=1)])
-    ]
-    obstacles = np.vstack([np.empty((0, 2)), *points, *traced_lines])
-    obstacles = ax.transData.inverted().transform(obstacles[np.isfinite(obstacles).all(axis=1)])
-
-    _, arrows = adjust_text(
-        labels,
-        x=obstacles[:, 0],
-        y=obstacles[:, 1],
-        ax=ax,
-        expand=(1.08, 1.25),
-        force_text=(0.15, 0.25),
-        force_static=(0.15, 0.25),
-        force_pull=(0.04, 0.04),
-        force_explode=(0.05, 0.15),
-        pull_threshold=6,
-        ensure_inside_axes=True,
-        iter_lim=300,
-        min_arrow_len=0,
-        arrowprops={
-            "arrowstyle": "-",
-            "color": Surface.ERROR_BAR.value,
-            "linewidth": LineWidth.LEADER_LINE.value,
-            "shrinkA": 2,
-            "shrinkB": 4,
-        },
+    top = axes[0]
+    points_per_pixel = 72 / top.figure.dpi
+    spacing = 20
+    extra_height = max(
+        spacing * (len(labels) + 1) - ax.bbox.height * points_per_pixel for ax, labels in columns.items()
     )
+    if extra_height > 0:
+        figure_width, figure_height = top.figure.get_size_inches()
+        top.figure.set_size_inches(figure_width, figure_height + len(axes) * extra_height / 72)
+        top.figure.draw_without_rendering()
 
-    points_per_pixel = 72 / ax.figure.dpi
-    for label, arrow in zip(labels, arrows):
-        _, target = arrow._posA_posB
-        px, py = ax.transData.transform(target)
-        bbox = label.get_window_extent()
-        gap_pt = np.hypot(max(bbox.x0 - px, 0.0, px - bbox.x1), max(bbox.y0 - py, 0.0, py - bbox.y1)) * points_per_pixel
-        if gap_pt < 10:
-            arrow.remove()
+    width = top.bbox.width * points_per_pixel
+    column_width = max(label.get_window_extent().width for labels in columns.values() for label in labels)
+    label_x = 1 - (column_width * points_per_pixel + 14) / width
+    elbow_x = label_x - 22 / width
+    data_width = elbow_x - 6 / width
+
+    view = top.viewLim.frozen()
+    extended_limits = (top.transScale + top.transLimits).inverted().transform([(0, 0), (1 / data_width, 0)])[:, 0]
+    if top.get_xscale() == "linear":
+        top.set_xlim(extended_limits)
+    for ticker in (top.xaxis.major, top.xaxis.minor):
+        ticks = np.asarray(ticker.locator(), dtype=float)
+        kept = {tick: text for tick, text in zip(ticks, ticker.formatter.format_ticks(ticks)) if view.containsx(tick)}
+        formatter = FixedFormatter(list(kept.values()))
+        formatter.set_offset_string(ticker.formatter.get_offset())
+        ticker.locator, ticker.formatter = FixedLocator(list(kept)), formatter
+    top.set_xlim(extended_limits)
+
+    if legend := top.get_legend():
+        legend.set_bbox_to_anchor((0, 0, data_width, 1))
+
+    for ax in axes:
+        data_region = TransformedBbox(Bbox.from_extents(0, 0, data_width, 1), ax.transAxes)
+        for artist in (*ax.lines, *ax.collections, *ax.patches, *ax.images):
+            artist.set_clip_box(data_region)
+        if ax not in columns:
+            continue
+
+        labels = columns[ax]
+        points = (ax.transScale + ax.transLimits).transform([label.get_position() for label in labels])
+        order = np.argsort(points[:, 1], kind="stable")
+        height = ax.bbox.height * points_per_pixel
+        offsets = np.arange(len(labels)) * spacing
+        fitted = isotonic_regression(points[order, 1] * height - offsets).x
+        label_ys = (np.clip(fitted, spacing, height - spacing * len(labels)) + offsets) / height
+
+        for index, (x, y), label_y in zip(order, points[order], label_ys):
+            labels[index].set(position=(label_x, label_y), transform=ax.transAxes)
+            ax.plot(
+                (x, elbow_x, label_x - 4 / width),
+                (y, y, label_y),
+                transform=ax.transAxes,
+                color=Surface.ERROR_BAR.value,
+                linewidth=LineWidth.LEADER_LINE.value,
+                alpha=Alpha.LEADER_LINE.value,
+                zorder=0.97,
+            )
 
     return True
 
@@ -268,11 +282,7 @@ def render(chart: Chart) -> Figure:
         if wrapped:
             figure.draw_without_rendering()
 
-        placed_labels = False
-        for ax in axes:
-            if _place_point_labels(ax):
-                placed_labels = True
-        if placed_labels:
+        if _place_point_labels(axes):
             figure.draw_without_rendering()
 
         if caption is not None:

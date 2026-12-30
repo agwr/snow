@@ -45,7 +45,7 @@ class Font(Enum):
     CAPTION_COLOR = "#6B7380"
     TICK_SIZE = 8.8
     CAPTION_SIZE = 8.5
-    POINT_LABEL_SIZE = 7.6
+    POINT_LABEL_SIZE = 9.0
 
 
 class LineWidth(Enum):
@@ -54,7 +54,7 @@ class LineWidth(Enum):
     FRONTIER = 1.2
     ERROR_BAR = 0.65
     GUIDE_LINE = 0.8
-    LEADER_LINE = 0.45
+    LEADER_LINE = 0.6
     MARKER_EDGE = 0.75
     BORDER = 0.8
 
@@ -66,6 +66,7 @@ class Alpha(Enum):
     BAND = 0.08
     HISTOGRAM = 0.72
     GUIDE_LINE = 0.6
+    LEADER_LINE = 0.7
 
 
 class Colormap(Enum):

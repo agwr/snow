@@ -5,7 +5,6 @@ description = "Snow is an opinionated, functional data visualization library for
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "adjusttext==1.4.0",
     "cycler>=0.12.1",
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",

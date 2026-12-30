@@ -109,7 +109,7 @@ points = snow.scatter(scores, x="release_date", y="score", color=lab_colors)
 
 Each plot returns a layer. Extra keyword arguments go to the matplotlib call under the plot.
 
-`scatter` draws one point for each row. It can add error bars and text labels.
+`scatter` draws one point for each row. It can add error bars and text labels. The labels stack in one column on the right side of the panel. A line joins each label to its point.
 
 ```python
 points = snow.scatter(
@@ -187,7 +187,7 @@ path = snow.save(chart, "chart.pdf")
 - Each `ColorBy` assigns palette colors independently. Use the same `colors` mapping in each `ColorBy` that must match.
 - Categories and legend entries follow the order of first appearance in the data. Sort the data to set the order.
 - Legend entries come only from `ColorBy`.
-- Label a subset of points with a label column that holds null for the other rows. Many labels make placement slow. This expression labels each model that sets a new record on its release date:
+- Label a subset of points with a label column that holds null for the other rows. About 13 labels fit in the column. More labels make the chart taller. This expression labels each model that sets a new record on its release date:
   ```python
   scores = scores.sort("release_date").with_columns(
       record=pl.when(pl.col("score") > pl.col("score").cum_max().shift(1, fill_value=float("-inf"))).then("model")
