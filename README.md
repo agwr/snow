@@ -33,8 +33,8 @@ snow.save(chart, "histogram_plot.png")
 A scatter plot with a frontier, from [`examples/frontier_scatter_plot.py`](examples/frontier_scatter_plot.py):
 
 ```python
-points = snow.scatter(scores, x="release_date", y="eci", y_low="eci_low", y_high="eci_high", color=snow.ColorBy("lab", colors=lab_colors))
-frontier = snow.frontier(scores, x="release_date", y="eci")
+points = snow.scatter(scores, x="release_date", y="eci", point_labels="frontier_label", color=snow.ColorBy("lab", colors=lab_colors))
+frontier = snow.frontier(records, x="release_date", y="eci")
 
 panel = snow.Panel(layers=(points, frontier), y_axis=snow.Axis(label="ECI"))
 chart = snow.Chart(panels=(panel,), title="Epoch Capabilities Index Over Time", x_axis=snow.Axis(label="Release Date"))

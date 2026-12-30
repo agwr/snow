@@ -189,7 +189,7 @@ path = snow.save(chart, "chart.pdf")
 - Legend entries come only from `ColorBy`.
 - Label a subset of points with a label column that holds null for the other rows. About 13 labels fit in the column. More labels make the chart taller. This expression labels each model that sets a new record on its release date:
   ```python
-  scores = scores.sort("release_date").with_columns(
+  scores = scores.sort("release_date", "score", descending=[False, True]).with_columns(
       record=pl.when(pl.col("score") > pl.col("score").cum_max().shift(1, fill_value=float("-inf"))).then("model")
   )
   points = snow.scatter(scores, x="release_date", y="score", point_labels="record")

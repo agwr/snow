@@ -13,30 +13,41 @@ lab_colors = {
     "OpenAI": snow.Color.GREEN,
     "xAI": snow.Color.RED,
     "Meta AI": snow.Color.PURPLE,
-    "Alibaba": snow.Color.BROWN,
-    "DeepSeek": snow.Color.CYAN,
     "Other": snow.Color.GRAY,
 }
 
-# Fetch ECI scores and their 90% confidence intervals from Epoch AI, for models released since 2025
-scores = (
-    pl.read_csv(urlopen("https://epoch.ai/data/eci_scores.csv").read(), try_parse_dates=True)
-    .filter(pl.col("date") >= date(2025, 1, 1))
-    .select(
-        model_name="Model",
-        release_date="date",
-        eci="eci",
-        eci_low="eci_ci_low",
-        eci_high="eci_ci_high",
-        lab=pl.when(pl.col("Organization").is_in(list(lab_colors))).then("Organization").otherwise(pl.lit("Other")),
-    )
+# Fetch ECI scores from Epoch AI
+history = pl.read_csv(urlopen("https://epoch.ai/data/eci_scores.csv").read(), try_parse_dates=True).select(
+    model_name=pl.col("Model").replace("Gemini 2.5 Pro (Mar 2025)", "Gemini 2.5 Pro"),
+    release_date="date",
+    eci="eci",
+    lab=pl.when(pl.col("Organization").is_in(list(lab_colors))).then("Organization").otherwise(pl.lit("Other")),
 )
 
-# Plot the scores with their confidence intervals, and the record frontier on top
-points = snow.scatter(
-    scores, x="release_date", y="eci", y_low="eci_low", y_high="eci_high", color=snow.ColorBy("lab", colors=lab_colors)
+# Label only the models that set a new all-time ECI record when released
+previous_best = pl.col("eci").cum_max().shift(1, fill_value=float("-inf"))
+history = history.with_columns(
+    frontier_label=pl.when(pl.col("eci") > previous_best)
+    .then("model_name")
+    .over(order_by=["release_date", -pl.col("eci")])
 )
-frontier = snow.frontier(scores, x="release_date", y="eci")
+
+# Show models released since 2025 with "Other" last, and start the frontier from the record holder before then
+start = date(2025, 1, 1)
+scores = history.filter(pl.col("release_date") >= start).sort(pl.col("lab") == "Other", maintain_order=True)
+records = history.filter(
+    pl.col("frontier_label").is_not_null(), pl.col("eci") >= pl.col("eci").filter(pl.col("release_date") < start).max()
+)
+
+# Plot the scores, and the record frontier on top
+points = snow.scatter(
+    scores,
+    x="release_date",
+    y="eci",
+    point_labels="frontier_label",
+    color=snow.ColorBy("lab", colors=lab_colors),
+)
+frontier = snow.frontier(records, x="release_date", y="eci")
 
 # Build the chart with a single panel
 panel = snow.Panel(layers=(points, frontier), y_axis=snow.Axis(label="ECI"))
